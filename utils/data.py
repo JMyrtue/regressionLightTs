@@ -42,8 +42,8 @@ def load_ucr_data(config, use_encoder=True) -> Tuple[InputData, InputData]:
     train = np.loadtxt(config.data_folder / config.dataset /f'{config.dataset}_TRAIN.tsv', delimiter='\t')
     test = np.loadtxt(config.data_folder / config.dataset /f'{config.dataset}_TEST.tsv', delimiter='\t')
 
-    if use_encoder:
-        encoder = OneHotEncoder(categories='auto', sparse=False)
+    if use_encoder and config.task_type != 'regression':
+        encoder = OneHotEncoder(categories='auto', sparse_output=False)
         y_train = encoder.fit_transform(np.expand_dims(train[:, 0], axis=-1))
         y_test = encoder.transform(np.expand_dims(test[:, 0], axis=-1))
     else:

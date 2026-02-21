@@ -10,10 +10,14 @@ import os
 import pickle
 
 from pathlib import Path
-from sklearn.metrics import roc_auc_score, accuracy_score, average_precision_score, top_k_accuracy_score
+from sklearn.metrics import roc_auc_score, accuracy_score, average_precision_score, top_k_accuracy_score, mean_squared_error
 from .util import _to_1d_binary, insert_SQL 
 from .agree import find_optimal_svm
 from utils.inception import InceptionModel
+from utils.simple_regression import SimpleRegressionModel
+from utils.elm import ELM
+from utils.pilstm import PILSTM
+from utils.data import get_raw_data
 import copy
 from torch.autograd import Variable
 
@@ -29,7 +33,9 @@ def train_single(epoch, train_loader, model, optimizer, config):
         target = target.to(config.device)
         feat_s, logit_s = model(input)
               
-        if len(target.shape) == 1:
+        if config.task_type == 'regression':
+            loss = F.mse_loss(logit_s.squeeze(), target.float().squeeze(), reduction='mean')
+        elif len(target.shape) == 1:
             loss = F.binary_cross_entropy_with_logits(logit_s, target.unsqueeze(-1).float(), reduction='mean')
         else:
             loss = F.cross_entropy(logit_s, target.argmax(dim=-1), reduction='mean')
@@ -72,7 +78,9 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
 
         feat_s, logit_s = model_s(input)
 
-        if len(target.shape) == 1:
+        if config.task_type == 'regression':
+            loss_cls = F.mse_loss(logit_s.squeeze(), target.float().squeeze(), reduction='mean')
+        elif len(target.shape) == 1:
             loss_cls = criterion_cls(logit_s, target.unsqueeze(-1).float())
         else:
             loss_cls = criterion_cls(logit_s, target.argmax(dim=-1))
@@ -84,6 +92,19 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
                     model_t = module_list[teacher+1]
                     with torch.no_grad():
                         feat_t, logit_t = model_t(input)
+                elif config.teacher_type == 'SimpleRegression':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                elif config.teacher_type == 'PILSTM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                elif config.teacher_type == 'ELM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t = logit_t.to(config.device)
                 else:
                     logit_t = torch.as_tensor(teacher_list[teacher], dtype = torch.float, device = config.device)
 
@@ -103,6 +124,22 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
                     with torch.no_grad():
                         feat_t, logit_t = model_t(input)
                         logit_list.append(logit_t)
+                elif config.teacher_type == 'SimpleRegression':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_list.append(logit_t)
+                elif config.teacher_type == 'PILSTM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_list.append(logit_t)
+                elif config.teacher_type == 'ELM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t = logit_t.to(config.device)
+                        logit_list.append(logit_t)
                 else:
                     logit_t = torch.as_tensor(teacher_list[teacher], dtype = torch.float, device = config.device)
                     logit_list.append(logit_t)
@@ -120,6 +157,22 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
                     model_t = module_list[teacher+1]
                     with torch.no_grad():
                         feat_t, logit_t = model_t(input)
+                        logit_t_list.append(logit_t)
+                elif config.teacher_type == 'SimpleRegression':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t_list.append(logit_t)
+                elif config.teacher_type == 'PILSTM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t_list.append(logit_t)
+                elif config.teacher_type == 'ELM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t = logit_t.to(config.device)
                         logit_t_list.append(logit_t)
                 else:
                     logit_t = torch.as_tensor(teacher_list[teacher], dtype = torch.float, device = config.device)
@@ -155,6 +208,22 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
                     with torch.no_grad():
                         feat_t, logit_t = model_t(input)
                         logit_t_list.append(logit_t)
+                elif config.teacher_type == 'SimpleRegression':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t_list.append(logit_t)
+                elif config.teacher_type == 'PILSTM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t_list.append(logit_t)
+                elif config.teacher_type == 'ELM':
+                    model_t = module_list[teacher+1]
+                    with torch.no_grad():
+                        feat_t, logit_t = model_t(input)
+                        logit_t = logit_t.to(config.device)
+                        logit_t_list.append(logit_t)
                 else:
                     X_test = from_2d_array_to_nested(input.squeeze().cpu().detach().numpy())
                     logit_t_np = teacher_list[teacher].predict_proba(X_test)
@@ -186,10 +255,25 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
                         model_t = module_list[teacher+1]
                         with torch.no_grad():
                             feat_t, logit_t = model_t(input)
+                    elif config.teacher_type == 'SimpleRegression':
+                        model_t = module_list[teacher+1]
+                        with torch.no_grad():
+                            feat_t, logit_t = model_t(input)
+                    elif config.teacher_type == 'PILSTM':
+                        model_t = module_list[teacher+1]
+                        with torch.no_grad():
+                            feat_t, logit_t = model_t(input)
+                    elif config.teacher_type == 'ELM':
+                        model_t = module_list[teacher+1]
+                        with torch.no_grad():
+                            feat_t, logit_t = model_t(input)
+                            logit_t = logit_t.to(config.device)
                     else:
                         logit_t = torch.as_tensor(teacher_list[teacher], dtype = torch.float, device = config.device)
                             
-                    if len(target.shape) == 1:
+                    if config.task_type == 'regression':
+                        loss_ce = F.mse_loss(logit_s, target.float().unsqueeze(-1), reduction='mean')
+                    elif len(target.shape) == 1:
                         loss_ce = F.binary_cross_entropy_with_logits(logit_s, target.unsqueeze(-1).float(), reduction='mean')
                     else:
                         loss_ce = F.cross_entropy(logit_s, target.argmax(dim=-1), reduction='mean')    
@@ -202,7 +286,9 @@ def train_distilled(epoch, train_loader, module_list, criterion_list, optimizer,
 
             ensemble_loss = torch.sum(teachers_loss)
                         
-        if len(target.shape) == 1:
+        if config.task_type == 'regression':
+            loss_cls = F.mse_loss(logit_s.squeeze(), target.float().squeeze(), reduction='mean')
+        elif len(target.shape) == 1:
             loss_cls = F.binary_cross_entropy_with_logits(logit_s, target.unsqueeze(-1).float(), reduction='mean')
         else:
             loss_cls = F.cross_entropy(logit_s, target.argmax(dim=-1), reduction='mean')       
@@ -255,7 +341,9 @@ def validation(epoch, val_loader, module_list, criterion_list, optimizer, config
         with torch.no_grad():
             feat_s, logit_s = model_s(input)
 
-        if len(target.shape) == 1:
+        if config.task_type == 'regression':
+            loss_cls = F.mse_loss(logit_s.squeeze(), target.float().squeeze(), reduction='mean')
+        elif len(target.shape) == 1:
             loss_cls = criterion_cls(logit_s, target.unsqueeze(-1).float())
         else:
             loss_cls = criterion_cls(logit_s, target.argmax(dim=-1))
@@ -265,6 +353,19 @@ def validation(epoch, val_loader, module_list, criterion_list, optimizer, config
                 model_t = module_list[teacher+1]
                 with torch.no_grad():
                     feat_t, logit_t = model_t(input)
+            elif config.teacher_type == 'SimpleRegression':
+                model_t = module_list[teacher+1]
+                with torch.no_grad():
+                    feat_t, logit_t = model_t(input)
+            elif config.teacher_type == 'PILSTM':
+                model_t = module_list[teacher+1]
+                with torch.no_grad():
+                    feat_t, logit_t = model_t(input)
+            elif config.teacher_type == 'ELM':
+                model_t = module_list[teacher+1]
+                with torch.no_grad():
+                    feat_t, logit_t = model_t(input)
+                    logit_t = logit_t.to(config.device)
             else:
                 logit_t = torch.as_tensor(teacher_list[teacher], dtype = torch.float, device = config.device)
                     
@@ -272,7 +373,9 @@ def validation(epoch, val_loader, module_list, criterion_list, optimizer, config
             teachers_loss[teacher] += loss_div
             batch_loss += loss_div
                     
-        if len(target.shape) == 1:
+        if config.task_type == 'regression':
+            loss_cls = F.mse_loss(logit_s.squeeze(), target.float().squeeze(), reduction='mean')
+        elif len(target.shape) == 1:
             loss_cls = F.binary_cross_entropy_with_logits(logit_s, target.unsqueeze(-1).float(), reduction='mean')
         else:
             loss_cls = F.cross_entropy(logit_s, target.argmax(dim=-1), reduction='mean')       
@@ -297,7 +400,7 @@ def validation(epoch, val_loader, module_list, criterion_list, optimizer, config
 
 
 def evaluate(test_loader, model, config, epochs=0, training_time=0):
-    model.eval()
+    #model.eval()
 
     start_test = time.time()
     with torch.no_grad():
@@ -307,17 +410,24 @@ def evaluate(test_loader, model, config, epochs=0, training_time=0):
             with torch.no_grad():
                 true_list.append(y.cpu().detach().numpy())
                 _, preds = model(x)
-                if len(y.shape) == 1:
+                if config.task_type == 'regression':
+                    preds = preds
+                elif len(y.shape) == 1:
                     preds = torch.sigmoid(preds)
                 else:
                     preds = torch.softmax(preds, dim=-1)
                 preds_list.append(preds.cpu().detach().numpy())
         testing_time = time.time() - start_test
         true_np, preds_np = np.concatenate(true_list), np.concatenate(preds_list)
-        accuracy = accuracy_score(*_to_1d_binary(true_np, preds_np), normalize=True)
+        
+        if config.task_type == 'regression':
+            accuracy = mean_squared_error(true_np.squeeze(), preds_np.squeeze())
+        else:
+            accuracy = accuracy_score(*_to_1d_binary(true_np, preds_np), normalize=True)
+        
         true_1d,_ = _to_1d_binary(true_np, preds_np)
 
-        if config.num_classes > 5:
+        if config.num_classes > 5 and config.task_type != 'regression':
             try:
                 accuracy_5 = top_k_accuracy_score(true_1d, preds_np, normalize=True, k=5)
                 roc_auc = roc_auc_score(true_np, preds_np)
@@ -331,7 +441,10 @@ def evaluate(test_loader, model, config, epochs=0, training_time=0):
         if training_time == -1:
             return accuracy
         else:
-            type_q = str(config.layer1) + "(" + str(config.bit1) + ")-" + str(config.layer2) + "(" + str(config.bit2) + ")-" + str(config.layer2) + "(" + str(config.bit3) + ")"
+            if hasattr(config, 'layer1'):
+                type_q = str(config.layer1) + "(" + str(config.bit1) + ")-" + str(config.layer2) + "(" + str(config.bit2) + ")-" + str(config.layer2) + "(" + str(config.bit3) + ")"
+            else:
+                type_q = "Unknown"
 
             #insert_SQL(config.teacher_type, config.pid, config.dataset, "Gumble", config.gumbel, type_q, config.teachers,
             #           config.evaluation, accuracy, "Top 5", accuracy_5, "Epochs", epochs, "Training time", 
@@ -350,11 +463,15 @@ def evaluate_ensemble(test_loader, config):
             teacher_config.bits = 32
             teacher_config.bit1 = teacher_config.bit2 = teacher_config.bit3 = teacher_config.bits
             teacher_config.layer1 = teacher_config.layer2 = teacher_config.layer3 = 3
-            model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
+            
+            if config.task_type == 'regression':
+                model_t = SimpleRegressionModel(in_channels=1, num_pred_classes=config.num_classes, config=teacher_config)
+            else:
+                model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
                            bottleneck_channels=32, kernel_sizes=41, use_residuals=True,
                            num_pred_classes=config.num_classes,config=teacher_config)
 
-            model_t.load_state_dict(torch.load(savepath, map_location=config.device))
+            model_t.load_state_dict(torch.load(savepath, map_location=config.device, weights_only=False))
             model_t.eval()
             model_t = model_t.to(config.device)
 
@@ -366,10 +483,82 @@ def evaluate_ensemble(test_loader, config):
                     with torch.no_grad():
                         true_list.append(y.cpu().detach().numpy())
                         _, preds = model_t(x)
-                        if len(y.shape) == 1:
+                        if config.task_type == 'regression':
+                            preds = preds
+                        elif len(y.shape) == 1:
                             preds = torch.sigmoid(preds)
                         else:
                             preds = torch.softmax(preds, dim=-1)
+                        preds_list.append(preds)
+
+                true_np, preds_tensor = np.concatenate(true_list), torch.cat(preds_list)
+            ensemble_result.append(preds_tensor)
+    elif config.teacher_type == 'SimpleRegression':
+        for teacher in teachers:
+            savepath = Path('./teachers/SimpleRegression_' + config.dataset + '_' + str(teacher) + '_teacher.pkl')
+            teacher_config = copy.deepcopy(config)
+            
+            model_t = SimpleRegressionModel(in_channels=1, num_pred_classes=config.num_classes, config=teacher_config)
+            model_t.load_state_dict(torch.load(savepath, map_location=config.device, weights_only=False))
+            model_t.eval()
+            model_t = model_t.to(config.device)
+            
+            with torch.no_grad():
+                true_list, preds_list = [], []
+                for x, y in test_loader:
+                    x, y = x.to(config.device), y.to(config.device)
+                    with torch.no_grad():
+                        true_list.append(y.cpu().detach().numpy())
+                        _, preds = model_t(x)
+                        preds = preds
+                        preds_list.append(preds)
+
+                true_np, preds_tensor = np.concatenate(true_list), torch.cat(preds_list)
+            ensemble_result.append(preds_tensor)
+    elif config.teacher_type == 'PILSTM':
+        for teacher in teachers:
+            savepath = Path('./teachers/PILSTM_' + config.dataset + '_' + str(teacher) + '_teacher.pkl')
+            teacher_config = copy.deepcopy(config)
+            
+            model_t = PILSTM(in_channels=1, config=teacher_config)
+            model_t.load_state_dict(torch.load(savepath, map_location=config.device, weights_only=False))
+            model_t.eval()
+            model_t = model_t.to(config.device)
+            
+            with torch.no_grad():
+                true_list, preds_list = [], []
+                for x, y in test_loader:
+                    x, y = x.to(config.device), y.to(config.device)
+                    with torch.no_grad():
+                        true_list.append(y.cpu().detach().numpy())
+                        _, preds = model_t(x)
+                        preds = preds
+                        preds_list.append(preds)
+
+                true_np, preds_tensor = np.concatenate(true_list), torch.cat(preds_list)
+            ensemble_result.append(preds_tensor)
+    elif config.teacher_type == 'ELM':
+        train_data, _ = get_raw_data(config)
+        input_size = train_data.x.shape[-1]
+        
+        for teacher in teachers:
+            savepath = Path('./teachers/ELM_' + config.dataset + '_' + str(teacher) + '_teacher.pkl')
+            teacher_config = copy.deepcopy(config)
+            
+            model_t = ELM(input_size=input_size, hidden_size=500, input_weight_scale=1.0, 
+                          hidden_bias_scale=1.0, activation_function='relu', config=teacher_config)
+            model_t.load_state_dict(torch.load(savepath, map_location=config.device, weights_only=False))
+            # model_t.eval() # ELM doesn't have eval mode
+            model_t = model_t.to(config.device)
+            
+            with torch.no_grad():
+                true_list, preds_list = [], []
+                for x, y in test_loader:
+                    x, y = x.to(config.device), y.to(config.device)
+                    with torch.no_grad():
+                        true_list.append(y.cpu().detach().numpy())
+                        _, preds = model_t(x)
+                        preds = preds.to(config.device)
                         preds_list.append(preds)
 
                 true_np, preds_tensor = np.concatenate(true_list), torch.cat(preds_list)
@@ -389,14 +578,21 @@ def evaluate_ensemble(test_loader, config):
                 logit_t_np = pickle_saved.predict_proba(X_test)
                 logit_t = torch.as_tensor(logit_t_np, dtype = torch.float, device = config.device)
                 
-                if len(y.shape) == 1:
+                if config.task_type == 'regression':
+                    preds = logit_t
+                elif len(y.shape) == 1:
                     preds = torch.sigmoid(logit_t)
                 else:
                     preds = torch.softmax(logit_t, dim=-1)
                 preds_list.append(preds)
             true_np, preds_tensor = np.concatenate(true_list), torch.cat(preds_list)
             sum_np = preds_tensor.cpu().detach().numpy()
-            accuracy = accuracy_score(*_to_1d_binary(true_np, sum_np), normalize=True)
+            
+            if config.task_type == 'regression':
+                accuracy = mean_squared_error(true_np, sum_np)
+            else:
+                accuracy = accuracy_score(*_to_1d_binary(true_np, sum_np), normalize=True)
+            
             true_1d,_ = _to_1d_binary(true_np, sum_np)
             try:
                 accuracy_5 = top_k_accuracy_score(true_1d, sum_np, normalize=True, k=5)
@@ -409,13 +605,17 @@ def evaluate_ensemble(test_loader, config):
             print("Teacher accuracy: " + str(accuracy))
             ensemble_result.append(preds_tensor)
         
-    sum_probabilities = torch.stack(ensemble_result).sum(dim=0)
+    sum_probabilities = torch.stack(ensemble_result).mean(dim=0)
     sum_np = sum_probabilities.cpu().detach().numpy()
 
-    accuracy = accuracy_score(*_to_1d_binary(true_np, sum_np), normalize=True)
+    if config.task_type == 'regression':
+        accuracy = mean_squared_error(true_np.squeeze(), sum_np.squeeze())
+    else:
+        accuracy = accuracy_score(*_to_1d_binary(true_np, sum_np), normalize=True)
+    
     true_1d,_ = _to_1d_binary(true_np, sum_np)
     
-    if config.num_classes > 5:
+    if config.num_classes > 5 and config.task_type != 'regression':
         try:
             accuracy_5 = top_k_accuracy_score(true_1d, sum_np, normalize=True, k=5)
         except Exception as e: # Undefinition for few classes

@@ -28,7 +28,7 @@ if __name__ == '__main__':
     parser.add_argument('--experiment', type=str, default='student', choices=['teacher', 'student', 'mobo'])
     parser.add_argument('--teacher_type', type=str, default='Inception',choices=['Inception', 'CIF', 'Forest', 
                                                                                  'Proximity', 'TDE', 'Rocket', 
-                                                                                 'Matrix'])
+                                                                                 'Matrix', 'ELM', 'SimpleRegression', 'PILSTM'])
     parser.add_argument('--bo_init', type=int, default=10)
     parser.add_argument('--bo_steps', type=int, default=10)
     parser.add_argument('--evaluation', type=str, default='aed-loo', choices=['lightts','classic','agree','cawpe',
@@ -42,6 +42,7 @@ if __name__ == '__main__':
     parser.add_argument('--val_epochs', type=int, default=1)
     parser.add_argument('--gumbel', type=float, default=1.2)
     parser.add_argument('--cross_validation', type=int, default=5)
+    parser.add_argument('--task_type', type=str, default='classification', choices=['classification', 'regression'])
     
     config = parser.parse_args()
     
@@ -54,20 +55,25 @@ if __name__ == '__main__':
         random.seed(config.init_seed)
         np.random.seed(config.init_seed)
         torch.manual_seed(config.init_seed)
-        torch.cuda.manual_seed(config.init_seed)
-        torch.backends.cudnn.deterministic = True
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed(config.init_seed)
+            torch.backends.cudnn.deterministic = True
 
     if config.evaluation == 'fp-ensemble':
         config.experiment = 'teacher'
 
-    df = pd.read_csv('TimeSeries.csv',header=None)
-    num_classes = int(df[(df == config.dataset).any(axis=1)][1])
-    if num_classes == 2:
-        num_classes = 1
-    config.num_classes = num_classes
+    if config.task_type == 'regression':
+        config.data_folder = pathlib.Path('./dataset/TimeSeriesRegression')
+        config.num_classes = 1
+    else:
+        config.data_folder = pathlib.Path('./dataset/TimeSeriesClassification')
+        df = pd.read_csv('TimeSeries.csv',header=None)
+        num_classes = int(df[(df == config.dataset).any(axis=1)][1])
+        if num_classes == 2:
+            num_classes = 1
+        config.num_classes = num_classes
 
-    config.data_folder = pathlib.Path('./dataset/TimeSeriesClassification')
-    
+
     if config.experiment == 'teacher':
         RunTeacher(config)
     elif config.experiment == 'student':

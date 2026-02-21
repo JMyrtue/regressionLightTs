@@ -26,8 +26,9 @@ def train_probabilities(config):
         config.init_seed = teacher
         np.random.seed(teacher)
         torch.manual_seed(teacher)
-        torch.cuda.manual_seed(teacher)
-        torch.backends.cudnn.deterministic = True
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed(teacher)
+            torch.backends.cudnn.deterministic = True
     
         optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
         train_cross_loaders, test_cross_loaders = get_kfold_loaders(config)

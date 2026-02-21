@@ -100,6 +100,9 @@ class InceptionModel(nn.Module):
         f3 = self.layer3(f2)
         out = self.linear(f3.mean(dim=-1))
         
+        if self.input_args['config'].task_type == 'regression':
+            out = out.squeeze()
+
         return [f1, f2, f3], out
 
 class InceptionBlock(nn.Module):

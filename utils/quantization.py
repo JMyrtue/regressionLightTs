@@ -110,14 +110,15 @@ class Conv1dSamePadding(nn.Conv1d):
         self.device = config.device
         self.level = 0 #config.std_dev
 
-        self.weight_quant = weight_quantization(self.bit-1, level=self.level)
-        self.weight = nn.Parameter(torch.randn(self.weight.size()))
-        
         if self.bit != 32:
+            self.weight_quant = weight_quantization(self.bit-1, level=self.level)
+            self.weight = nn.Parameter(torch.randn(self.weight.size()))
             self.weight = nn.Parameter(self.weight_quant(self.weight))
             self.weight_quant = weight_quantization(self.bit-1, level=self.level)
             self.act_alq = act_quantization(self.bit, level=self.level)
             self.act_alpha = torch.nn.Parameter(torch.tensor(1.0))
+        else:
+            self.weight = nn.Parameter(torch.randn(self.weight.size()))
 
     def forward(self, x):
         if self.bit == 32:

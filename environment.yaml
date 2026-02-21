@@ -5,8 +5,12 @@ dependencies:
   - python==3.9.7
   - pip
   - pip:
-    - torch==1.9.1
+    - torch==2.8.0
+    - torchvision
+    - torchaudio
     - tslearn
     - pymssql
     - sktime
     - h5py
+    - typing_extensions>=4.8.0
+    - numpy==1.26.4

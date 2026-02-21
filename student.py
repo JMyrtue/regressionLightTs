@@ -1,8 +1,10 @@
 import copy, torch, time
 from torch import nn
 from pathlib import Path
-from utils.data import get_loaders
+from utils.data import get_loaders, get_raw_data
 from utils.inception import InceptionModel
+from utils.simple_regression import SimpleRegressionModel
+from utils.elm import ELM
 from utils.distiller import *
 from utils.trainer import train_single, train_distilled, validation, evaluate, evaluate_ensemble
 from utils.cawpe import train_probabilities
@@ -33,31 +35,41 @@ def BaselineStudent(model, config):
 
     criterion_list = nn.ModuleList([])
     
-    if config.num_classes > 1:
+    if config.task_type == 'regression':
+        criterion_list.append(nn.MSELoss())
+    elif config.num_classes > 1:
         criterion_list.append(nn.CrossEntropyLoss())
     else:
         criterion_list.append(nn.BCEWithLogitsLoss())
     
     if config.evaluation == 'classic':
-        if config.num_classes > 1:
+        if config.task_type == 'regression':
+            criterion_list.append(nn.MSELoss())
+        elif config.num_classes > 1:
             criterion_list.append(KDEnsemble(config.kd_temperature, config.device))
         else:
             criterion_list.append(KDEnsembleOne(config.kd_temperature, config.device))
         teacher_probs = 0
     elif config.evaluation == 'agree':
-        if config.num_classes > 1:
+        if config.task_type == 'regression':
+            criterion_list.append(nn.MSELoss())
+        elif config.num_classes > 1:
             criterion_list.append(DistillKL(config.kd_temperature))
         else:
             criterion_list.append(DistillKLOne(config.kd_temperature))
         teacher_probs = 0
     elif config.evaluation == 'cawpe':
-        if config.num_classes > 1:
+        if config.task_type == 'regression':
+            criterion_list.append(nn.MSELoss())
+        elif config.num_classes > 1:
             criterion_list.append(DistillKL(config.kd_temperature))
         else:
             criterion_list.append(DistillKLOne(config.kd_temperature))
         teacher_probs = train_probabilities(config)     
     elif config.evaluation == 'reinforced':
-        if config.num_classes > 1:
+        if config.task_type == 'regression':
+            criterion_list.append(nn.MSELoss())
+        elif config.num_classes > 1:
             criterion_list.append(DistillKL(config.kd_temperature))
         else:
             criterion_list.append(DistillKLOne(config.kd_temperature))
@@ -79,12 +91,19 @@ def BaselineStudent(model, config):
             teacher_config = copy.deepcopy(config)
             teacher_config.bit1 = teacher_config.bit2 = teacher_config.bit3 = 32
             teacher_config.layer1 = teacher_config.layer2 = teacher_config.layer3 = 3
-            model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
+            
+            if config.task_type == 'regression':
+                train_data, _ = get_raw_data(config)
+                input_size = train_data.x.shape[-1]
+                model_t = ELM(input_size=input_size, hidden_size=500, input_weight_scale=1.0, 
+                          hidden_bias_scale=1.0, activation_function='relu', config=teacher_config)
+            else:
+                model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
                            bottleneck_channels=32, kernel_sizes=41, use_residuals=True,
                            num_pred_classes=config.num_classes,config=teacher_config)
 
             model_t.load_state_dict(torch.load(savepath, map_location=config.device))
-            model_t.eval()
+            #model_t.eval()
             model_t = model_t.to(config.device)
             module_list.append(model_t)
     else:
@@ -139,7 +158,10 @@ def AED(model, config, teachers):
 
     criterion_list = nn.ModuleList([])
 
-    if config.num_classes > 1:
+    if config.task_type == 'regression':
+        criterion_list.append(nn.MSELoss())
+        criterion_list.append(nn.MSELoss())
+    elif config.num_classes > 1:
         criterion_list.append(nn.CrossEntropyLoss())
         criterion_list.append(DistillKL(config.kd_temperature))
     else:
@@ -160,7 +182,11 @@ def AED(model, config, teachers):
             teacher_config = copy.deepcopy(config)
             teacher_config.bit1 = teacher_config.bit2 = teacher_config.bit3 = 32
             teacher_config.layer1 = teacher_config.layer2 = teacher_config.layer3 = 3
-            model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
+            
+            if config.task_type == 'regression':
+                model_t = SimpleRegressionModel(in_channels=1, num_pred_classes=config.num_classes, config=teacher_config)
+            else:
+                model_t = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
                            bottleneck_channels=32, kernel_sizes=41, use_residuals=True,
                            num_pred_classes=config.num_classes,config=teacher_config)
 
@@ -273,7 +299,14 @@ def StudentDistillation(model, config):
 
 def RunStudent(config):
     config.layer1 = config.layer2 = config.layer3 = 3
-    model_s = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
+    
+    if config.task_type == 'regression':
+        train_data, _ = get_raw_data(config)
+        input_size = train_data.x.shape[-1]
+        model_s = ELM(input_size=input_size, hidden_size=500, input_weight_scale=1.0, 
+                          hidden_bias_scale=1.0, activation_function='relu', config=config)
+    else:
+        model_s = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
                    bottleneck_channels=32, kernel_sizes=41, use_residuals=True,
                    num_pred_classes=config.num_classes,config=config)
     model_s = model_s.to(config.device)
@@ -287,7 +320,14 @@ def RunStudent(config):
         fp_config.bits = 32
         fp_config.bit1 = fp_config.bit2 = fp_config.bit3 = fp_config.bits
         fp_config.layer1 = fp_config.layer2 = fp_config.layer3 = 3
-        model_fp = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
+        
+        if config.task_type == 'regression':
+            train_data, _ = get_raw_data(config)
+            input_size = train_data.x.shape[-1]
+            model_fp = ELM(input_size=input_size, hidden_size=500, input_weight_scale=1.0, 
+                          hidden_bias_scale=1.0, activation_function='relu', config=fp_config)
+        else:
+            model_fp = InceptionModel(num_blocks=3, in_channels=1, out_channels=[10,20,40],
                        bottleneck_channels=32, kernel_sizes=41, use_residuals=True,
                        num_pred_classes=config.num_classes,config=fp_config)
         model_fp = model_fp.to(config.device)
